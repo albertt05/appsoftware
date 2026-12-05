@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+from typing import Protocol
+from ..contexts.catalog.models import Product
+from ..contexts.ordering.models import Order, OrderStatusChanged, PaymentAuthorization
+from .value_objects import Money
+
+
+class ProductCatalog(Protocol):
+    def get(self, product_id: int) -> Product | None: ...
+    def list_all(self) -> list[Product]: ...
+
+
+class OrderRepository(Protocol):
+    def save_with_inventory(self, order: Order, reserve_inventory: bool) -> None: ...
+    def get(self, order_id: str) -> Order | None: ...
+    def list_all(self) -> list[Order]: ...
+    def update_status(self, order: Order) -> None: ...
+
+
+class PaymentGateway(Protocol):
+    def authorize(self, order_id: str, amount: Money) -> PaymentAuthorization: ...
+
+
+class EventPublisher(Protocol):
+    def publish(self, event: OrderStatusChanged) -> None: ...

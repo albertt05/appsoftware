@@ -1,0 +1,7 @@
+Metadata-Version: 2.4
+Name: orderflow
+Version: 0.1.0
+Summary: A modular online shop order manager for Software Design and Architecture Sprint B
+Requires-Python: >=3.11
+Provides-Extra: dev
+Requires-Dist: radon<7,>=6; extra == "dev"

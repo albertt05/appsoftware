@@ -1,0 +1,27 @@
+C4Context
+    title OrderFlow - System Context
+    Person(customer, "Shopper / Operator", "Places and tracks demo orders")
+    System(orderflow, "OrderFlow", "Online shop order management")
+    System_Ext(payment, "Payment Provider", "Authorizes a payment")
+    Rel(customer, orderflow, "Uses CLI or JSON API")
+    Rel(orderflow, payment, "Authorizes payment; timeout, retry, circuit breaker")
+
+C4Container
+    title OrderFlow - Container View
+    Person(client, "Client", "CLI user or HTTP client")
+    Container(cli, "CLI", "Python", "Interactive demo")
+    Container(api, "HTTP API", "Python stdlib HTTPServer", "JSON endpoints")
+    Container(app, "Application", "Python", "Use cases and ports")
+    Container(catalog, "Catalog Context", "Python", "Products and stock")
+    Container(ordering, "Ordering Context", "Python", "Order aggregate and lifecycle")
+    ContainerDb(db, "OrderFlow Database", "SQLite", "Products, orders, order items")
+    System_Ext(provider, "Payment Provider", "HTTP adapter or deterministic local mock")
+    Rel(client, cli, "Runs")
+    Rel(client, api, "HTTP/JSON")
+    Rel(cli, app, "Calls use cases")
+    Rel(api, app, "Calls use cases")
+    Rel(app, catalog, "Reads product and stock")
+    Rel(app, ordering, "Creates and transitions orders")
+    Rel(catalog, db, "Reads products")
+    Rel(ordering, db, "Atomically saves order and decrements stock")
+    Rel(app, provider, "PaymentGateway port")
