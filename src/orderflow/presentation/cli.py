@@ -30,7 +30,7 @@ def show_orders(repository: SqliteOrderRepository) -> None:
         return
     print("\nORDERS")
     for order in orders:
-        print(f"{order.id} | customer: {order.customer_id} | {order.status.value} | {money(order.total)}")
+        print(f"{order.order_number} | customer: {order.customer_id} | {order.status.value} | {money(order.total)}")
         for item in order.items:
             print(f"  - {item.quantity} x {item.product_name} @ {money(item.unit_price)}")
 
@@ -65,18 +65,18 @@ def main() -> None:
                 lines = read_order_lines(input("Items as product_id:quantity (example 1:2,2:1): "))
                 method = input("Payment method [card/wallet/decline/flaky demo]: ").strip().lower()
                 order = placer.execute(customer, lines, gateway=PaymentGatewayFactory.create(method))
-                print(f"Order {order.id} is {order.status.value}. Total: {money(order.total)}")
+                print(f"Order {order.order_number} is {order.status.value}. Total: {money(order.total)}")
                 print("Payment is simulated. No card details were requested or stored.")
                 if method == "flaky":
                     print("The simulated provider failed once; the retry policy recovered.")
             elif choice == "3":
                 show_orders(orders)
             elif choice == "4":
-                order_id = input("Order ID: ").strip()
+                order_id = input("Order number (example ORD-000001): ").strip().upper()
                 print("Allowed targets: PROCESSING, SHIPPED, CANCELLED")
                 target = OrderStatus(input("New status: ").strip().upper())
                 order = updater.execute(order_id, target)
-                print(f"Order {order.id} is now {order.status.value}.")
+                print(f"Order {order.order_number} is now {order.status.value}.")
             elif choice == "0":
                 break
             else:

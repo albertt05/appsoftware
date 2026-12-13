@@ -102,7 +102,7 @@ The code is decomposed into Catalog and Ordering bounded contexts, shared applic
 >
 > Recommended length: 100-200 words.
 
-`POST /v1/orders` accepts JSON with `customer_id`, `items` (an array of `product_id` and positive `quantity`), and an optional `payment_method` (`card`, `wallet`, `decline`, or `flaky`). It returns HTTP 201 and a JSON order containing ID, customer, status, total with currency, payment reference, creation time, and item snapshots. Invalid input or unavailable stock returns HTTP 400 with an `error` message. Other endpoints are `GET /health`, `GET /v1/products`, `GET /v1/orders`, `GET /v1/orders/{id}`, and `PATCH /v1/orders/{id}` with `{"status":"PROCESSING"}` to perform a legal lifecycle transition. Unknown routes and orders return 404. Run with `python api_main.py` and use the examples in the root README.
+`POST /v1/orders` accepts JSON with `customer_id`, `items` (an array of `product_id` and positive `quantity`), and an optional `payment_method` (`card`, `wallet`, `decline`, or `flaky`). It returns HTTP 201 and a JSON order containing a readable `id` and `order_number` such as `ORD-000001`, customer, status, total with currency, payment reference, creation time, and item snapshots. The database retains a UUID as the internal primary key; clients can use the short order number in `GET /v1/orders/{order_number}` and `PATCH /v1/orders/{order_number}`. The other endpoints are `GET /health`, `GET /v1/products`, and `GET /v1/orders`. Invalid input or unavailable stock returns HTTP 400 with an `error` message; unknown routes and orders return 404. Run with `python api_main.py` and use the examples in the root README.
 
 ## Distributed systems and resilience (Module 8)
 

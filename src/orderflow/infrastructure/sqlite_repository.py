@@ -54,7 +54,8 @@ class SqliteOrderRepository:
         self.connection.executescript("""
             CREATE TABLE IF NOT EXISTS orders (
                 id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL,
-                total TEXT NOT NULL, created_at TEXT NOT NULL, payment_reference TEXT NOT NULL
+                total TEXT NOT NULL, created_at TEXT NOT NULL, payment_reference TEXT NOT NULL,
+                order_number TEXT
             );
             CREATE TABLE IF NOT EXISTS order_items (
                 order_id TEXT NOT NULL REFERENCES orders(id), product_id INTEGER NOT NULL,
@@ -62,7 +63,71 @@ class SqliteOrderRepository:
                 unit_price TEXT NOT NULL
             );
         """)
+        order_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(orders)")}
+        if "order_number" not in order_columns:
+            self.connection.execute("ALTER TABLE orders ADD COLUMN order_number TEXT")
+        self.connection.execute("""
+            CREATE TABLE IF NOT EXISTS order_number_sequence (
+                singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                next_value INTEGER NOT NULL CHECK (next_value > 0)
+            )
+        """)
+        self._migrate_order_numbers()
         self.connection.commit()
+
+    def _migrate_order_numbers(self) -> None:
+        """Backfill readable numbers for existing UUID-only orders and preserve the sequence."""
+        rows = self.connection.execute(
+            "SELECT id, order_number FROM orders ORDER BY created_at, id"
+        ).fetchall()
+        highest = 0
+        for row in rows:
+            value = row["order_number"]
+            if value and value.startswith("ORD-") and value[4:].isdigit():
+                highest = max(highest, int(value[4:]))
+        for row in rows:
+            if not row["order_number"]:
+                highest += 1
+                self.connection.execute(
+                    "UPDATE orders SET order_number = ? WHERE id = ?",
+                    (self._format_order_number(highest), row["id"]),
+                )
+        self.connection.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_order_number ON orders(order_number)"
+        )
+        self.connection.execute(
+            "INSERT OR IGNORE INTO order_number_sequence(singleton, next_value) VALUES (1, 1)"
+        )
+        sequence = self.connection.execute(
+            "SELECT next_value FROM order_number_sequence WHERE singleton = 1"
+        ).fetchone()["next_value"]
+        if sequence <= highest:
+            self.connection.execute(
+                "UPDATE order_number_sequence SET next_value = ? WHERE singleton = 1",
+                (highest + 1,),
+            )
+
+    @staticmethod
+    def _format_order_number(value: int) -> str:
+        return f"ORD-{value:06d}"
+
+    def next_order_number(self) -> str:
+        """Allocate a unique, sequential display number in a short SQLite transaction."""
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+            row = self.connection.execute(
+                "SELECT next_value FROM order_number_sequence WHERE singleton = 1"
+            ).fetchone()
+            value = row["next_value"]
+            self.connection.execute(
+                "UPDATE order_number_sequence SET next_value = ? WHERE singleton = 1",
+                (value + 1,),
+            )
+            self.connection.commit()
+            return self._format_order_number(value)
+        except Exception:
+            self.connection.rollback()
+            raise
 
     def save_with_inventory(self, order: Order, reserve_inventory: bool) -> None:
         """Coordinate order + stock writes in one local ACID transaction."""
@@ -77,8 +142,8 @@ class SqliteOrderRepository:
                     if result.rowcount != 1:
                         raise ValueError(f"Stock changed while placing the order for {item.product_name}; please retry.")
             self.connection.execute(
-                "INSERT INTO orders(id, customer_id, status, total, created_at, payment_reference) VALUES (?, ?, ?, ?, ?, ?)",
-                (order.id, order.customer_id, order.status.value, str(order.total.amount), order.created_at.isoformat(), order.payment_reference),
+                "INSERT INTO orders(id, customer_id, status, total, created_at, payment_reference, order_number) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (order.id, order.customer_id, order.status.value, str(order.total.amount), order.created_at.isoformat(), order.payment_reference, order.order_number),
             )
             self.connection.executemany(
                 "INSERT INTO order_items(order_id, product_id, product_name, quantity, unit_price) VALUES (?, ?, ?, ?, ?)",
@@ -90,7 +155,9 @@ class SqliteOrderRepository:
             raise
 
     def get(self, order_id: str) -> Order | None:
-        row = self.connection.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+        row = self.connection.execute(
+            "SELECT * FROM orders WHERE id = ? OR order_number = ?", (order_id, order_id)
+        ).fetchone()
         return self._order_from_row(row) if row else None
 
     def list_all(self) -> list[Order]:
@@ -106,7 +173,8 @@ class SqliteOrderRepository:
     def _order_from_row(self, row: sqlite3.Row) -> Order:
         items = [OrderItem(item["product_id"], item["product_name"], item["quantity"], Money(Decimal(item["unit_price"])))
                  for item in self.connection.execute("SELECT * FROM order_items WHERE order_id = ?", (row["id"],))]
-        return Order(row["id"], row["customer_id"], items, OrderStatus(row["status"]), datetime.fromisoformat(row["created_at"]), row["payment_reference"])
+        return Order(row["id"], row["customer_id"], items, OrderStatus(row["status"]),
+                     datetime.fromisoformat(row["created_at"]), row["payment_reference"], row["order_number"])
 
 
 def open_database(project_root: Path) -> sqlite3.Connection:

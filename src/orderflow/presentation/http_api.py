@@ -15,7 +15,8 @@ MAX_BODY_BYTES = 1_000_000
 
 def order_json(order: Order) -> dict:
     return {
-        "id": order.id,
+        "id": order.order_number,
+        "order_number": order.order_number,
         "customer_id": order.customer_id,
         "status": order.status.value,
         "total": {"amount": str(order.total.amount), "currency": order.total.currency},

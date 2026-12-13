@@ -39,6 +39,7 @@ class OrderStatusChanged:
     order_id: str
     old_status: OrderStatus
     new_status: OrderStatus
+    order_number: str = ""
     occurred_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -50,6 +51,7 @@ class Order:
     status: OrderStatus
     created_at: datetime
     payment_reference: str = ""
+    order_number: str = ""
 
     @classmethod
     def create(cls, customer_id: str, items: list[OrderItem]) -> "Order":
@@ -73,7 +75,7 @@ class Order:
         old_status = self.status
         self.payment_reference = authorization.reference
         self.status = OrderStatus.CONFIRMED if authorization.approved else OrderStatus.PAYMENT_FAILED
-        return OrderStatusChanged(self.id, old_status, self.status)
+        return OrderStatusChanged(self.id, old_status, self.status, self.order_number)
 
     def transition_to(self, new_status: OrderStatus) -> OrderStatusChanged:
         allowed = {
@@ -84,4 +86,4 @@ class Order:
             raise ValueError(f"Cannot change order status from {self.status.value} to {new_status.value}.")
         old_status = self.status
         self.status = new_status
-        return OrderStatusChanged(self.id, old_status, new_status)
+        return OrderStatusChanged(self.id, old_status, new_status, self.order_number)

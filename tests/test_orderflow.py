@@ -37,6 +37,11 @@ class MemoryCatalog:
 class MemoryOrders:
     def __init__(self):
         self.saved = []
+        self.counter = 0
+
+    def next_order_number(self):
+        self.counter += 1
+        return f"ORD-{self.counter:06d}"
 
     def save_with_inventory(self, order, reserve_inventory):
         self.saved.append((order, reserve_inventory))
@@ -69,6 +74,7 @@ class OrderFlowTests(unittest.TestCase):
     def test_duplicate_lines_are_combined_and_total_is_exact(self):
         order = self.placer.execute("student", [(1, 1), (1, 2), (2, 1)])
         self.assertEqual(order.total, Money(Decimal("33.00")))
+        self.assertEqual(order.order_number, "ORD-000001")
         self.assertEqual(len(order.items), 2)
         self.assertEqual(order.items[0].quantity, 3)
         self.assertTrue(self.orders.saved[0][1])
@@ -116,8 +122,34 @@ class SqliteRepositoryTests(unittest.TestCase):
         placer = PlaceOrder(catalog, repository, FakeGateway(), InProcessEventBus())
         before = catalog.get(1).available_quantity
         order = placer.execute("student", [(1, 2)])
+        self.assertEqual(order.order_number, "ORD-000001")
         self.assertEqual(repository.get(order.id).status, OrderStatus.CONFIRMED)
+        self.assertEqual(repository.get("ORD-000001").id, order.id)
         self.assertEqual(catalog.get(1).available_quantity, before - 2)
+        connection.close()
+
+    def test_existing_uuid_orders_receive_numbers_without_data_loss(self):
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.executescript("""
+            CREATE TABLE orders (
+                id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, status TEXT NOT NULL,
+                total TEXT NOT NULL, created_at TEXT NOT NULL, payment_reference TEXT NOT NULL
+            );
+            CREATE TABLE order_items (
+                order_id TEXT NOT NULL REFERENCES orders(id), product_id INTEGER NOT NULL,
+                product_name TEXT NOT NULL, quantity INTEGER NOT NULL, unit_price TEXT NOT NULL
+            );
+            INSERT INTO orders VALUES ('legacy-uuid', 'old-customer', 'CONFIRMED', '5.00',
+                '2026-01-01T12:00:00+00:00', 'PAY-OLD');
+            INSERT INTO order_items VALUES ('legacy-uuid', 1, 'Old product', 1, '5.00');
+        """)
+        repository = SqliteOrderRepository(connection)
+        legacy_order = repository.get("ORD-000001")
+        self.assertIsNotNone(legacy_order)
+        self.assertEqual(legacy_order.id, "legacy-uuid")
+        self.assertEqual(legacy_order.order_number, "ORD-000001")
+        self.assertEqual(repository.next_order_number(), "ORD-000002")
         connection.close()
 
 
@@ -142,6 +174,14 @@ class HttpApiTests(unittest.TestCase):
                     payload = json.load(response)
                     self.assertEqual(response.status, 201)
                     self.assertEqual(payload["status"], "CONFIRMED")
+                    self.assertEqual(payload["id"], "ORD-000001")
+                    self.assertEqual(payload["order_number"], "ORD-000001")
+                with urlopen(base + "/v1/orders/ORD-000001") as response:
+                    self.assertEqual(json.load(response)["id"], "ORD-000001")
+                update = Request(base + "/v1/orders/ORD-000001", data=json.dumps(
+                    {"status": "PROCESSING"}).encode(), headers={"Content-Type": "application/json"}, method="PATCH")
+                with urlopen(update) as response:
+                    self.assertEqual(json.load(response)["status"], "PROCESSING")
             finally:
                 server.shutdown()
                 server.server_close()

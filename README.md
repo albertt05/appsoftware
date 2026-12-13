@@ -25,7 +25,7 @@ In another terminal:
 python api_main.py
 ```
 
-The API listens at `http://127.0.0.1:8000`. It provides `GET /health`, `GET /v1/products`, `GET /v1/orders`, `GET /v1/orders/{id}`, `POST /v1/orders`, and `PATCH /v1/orders/{id}`. For example, create an order from PowerShell:
+The API listens at `http://127.0.0.1:8000`. It provides `GET /health`, `GET /v1/products`, `GET /v1/orders`, `GET /v1/orders/{order_number}`, `POST /v1/orders`, and `PATCH /v1/orders/{order_number}`. Order responses use readable references such as `ORD-000001` for `id` and `order_number`; the database keeps its UUID as an internal identifier. You can use the readable number to retrieve or update an order. For example, create an order from PowerShell:
 
 ```powershell
 $body = @{ customer_id = "student-1"; items = @(@{ product_id = 1; quantity = 2 }); payment_method = "flaky" } | ConvertTo-Json -Depth 4

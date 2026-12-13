@@ -22,5 +22,6 @@ class InProcessEventBus(EventPublisher):
 
 class AuditLogObserver:
     def __call__(self, event: OrderStatusChanged) -> None:
-        print(f"[event] Order {event.order_id}: {event.old_status.value} -> {event.new_status.value}")
+        identifier = event.order_number or event.order_id
+        print(f"[event] Order {identifier}: {event.old_status.value} -> {event.new_status.value}")
 

@@ -15,6 +15,7 @@ class PlaceOrder:
     def execute(self, customer_id: str, requested_lines: list[tuple[int, int]], gateway: PaymentGateway | None = None) -> Order:
         items = self._build_items(self._normalize_lines(requested_lines))
         order = Order.create(customer_id, items)
+        order.order_number = self.orders.next_order_number()
         selected_gateway = gateway or self.gateway
         event = order.record_payment(selected_gateway.authorize(order.id, order.total))
         self.orders.save_with_inventory(order, reserve_inventory=(order.status is OrderStatus.CONFIRMED))
