@@ -1,60 +1,64 @@
 # OrderFlow
 
-OrderFlow is a small online shop order manager built for the Software Design and Architecture course. Sprint B adds explicit Catalog and Ordering contexts, a JSON HTTP API, payment resilience demonstrations, architecture decision records, a C4 diagram, a quality evaluation, and tests.
+OrderFlow is a small online shop order manager built as a layered modular monolith for the Software Design and Architecture course. It demonstrates SOLID boundaries, Factory and Adapter creational/structural patterns, the Observer behavioral pattern, payment resilience, and an HTTP API. Runtime dependencies use the Python standard library; Radon is optional for complexity measurement.
 
 ## Requirements
 
 - Python 3.11 or newer
-- Radon is optional and only used for complexity measurement
+- Optional: `python -m pip install "radon>=6,<7"` to reproduce the complexity measurement
 
 ## Run the CLI
+
+From the project root:
 
 ```powershell
 python main.py
 ```
 
-The local demo database is stored in `data/orderflow.db`. Demo payment methods are `card`, `wallet`, `decline`, and `flaky`; the last simulates one temporary provider failure and then recovers. No card details are requested or stored.
+The program creates `data/orderflow.db` on first run and seeds a sample catalog. List products, place an order, review orders, or update fulfillment status from the menu. For an approved payment choose `card` or `wallet`; choose `decline` to demonstrate a declined payment or `flaky` to demonstrate a temporary failure followed by a retry. Payment is simulated locally; no card details are requested or stored.
 
 ## Run the JSON API
+
+In another terminal:
 
 ```powershell
 python api_main.py
 ```
 
-The API listens on `http://127.0.0.1:8000`.
+The API listens at `http://127.0.0.1:8000`. It provides `GET /health`, `GET /v1/products`, `GET /v1/orders`, `GET /v1/orders/{id}`, `POST /v1/orders`, and `PATCH /v1/orders/{id}`. For example, create an order from PowerShell:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/health
-Invoke-RestMethod http://127.0.0.1:8000/v1/products
 $body = @{ customer_id = "student-1"; items = @(@{ product_id = 1; quantity = 2 }); payment_method = "flaky" } | ConvertTo-Json -Depth 4
 Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/orders -ContentType "application/json" -Body $body
-Invoke-RestMethod http://127.0.0.1:8000/v1/orders
 ```
 
-Order status can be advanced using `PATCH /v1/orders/{id}` with JSON such as `{"status":"PROCESSING"}`. The API intentionally uses the Python standard library and binds to localhost for a classroom demonstration.
+## Architecture
+
+- `src/orderflow/presentation/`: CLI and HTTP API.
+- `src/orderflow/application/`: use-case orchestration and composition root.
+- `src/orderflow/domain/`: shared value objects and contracts.
+- `src/orderflow/contexts/catalog/`: products and current stock.
+- `src/orderflow/contexts/ordering/`: order aggregate, item snapshots, and lifecycle.
+- `src/orderflow/infrastructure/`: SQLite, payment adapters, and in-process events.
+
+The project is a layered modular monolith. Presentation calls application use cases; domain rules are kept independent of SQLite and UI details; infrastructure implements the application contracts. Catalog and Ordering have distinct package boundaries but share one deployment and database. Confirmed order persistence and inventory reservation use one SQLite transaction. The synchronous payment boundary has a finite timeout, transient-only retries with exponential backoff, an idempotency key, and a circuit breaker. The payment integration is a demonstration only and must not be used for real transactions.
 
 ## Tests and quality measurement
 
-Run tests from PowerShell:
-
 ```powershell
-$env:PYTHONPATH = "src"
 python -m unittest discover -s tests -v
-```
-
-Measure complexity (install the optional tool with `python -m pip install "radon>=6,<7"`):
-
-```powershell
 python -m radon cc src/orderflow/application/use_cases.py -s
 ```
 
-The Sprint B report records `PlaceOrder.execute` moving from B (6) to A (2) after extracting line normalization and item construction. See `docs/quality-evaluation.md` for the scenario and measurement details.
+The tests use Python's `unittest`. The measured `PlaceOrder.execute` complexity moved from B (6) before refactoring to A (2) after extracting line normalization and item construction.
 
-## Architecture and report
+## Course deliverables
 
-- `docs/context-map.md`: Catalog and Ordering bounded contexts
-- `docs/adr/`: architecture decisions and trade-offs
-- `reports/README.md`: Sprint B report template with all questions answered
-- `reports/figures/orderflow-c4.mmd`: C4 context/container diagram source
+- [Sprint A brief and checklist](docs/sprint-a/README.md)
+- [Sprint B report](reports/README.md)
+- [C4 diagram image](reports/figures/orderflow-c4.png) and [editable Graphviz source](reports/figures/orderflow-c4.dot)
+- [Domain context map](docs/context-map.md)
+- [Architecture Decision Records](docs/adr/)
+- [Quality evaluation](docs/quality-evaluation.md)
 
-This is a modular monolith. The synchronous payment boundary uses a finite HTTP timeout, transient-only retries with exponential backoff, an idempotency key, and a circuit breaker. Confirmed order persistence and stock reservation share one SQLite transaction.
+The individual submission details are recorded in the Sprint A brief and Sprint B report. Review the report's AI-use disclosure and ensure it matches the course policy.

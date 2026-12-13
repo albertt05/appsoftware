@@ -1,0 +1,48 @@
+digraph OrderFlowC4 {
+  graph [rankdir=LR, bgcolor="white", pad="0.35", nodesep="0.55", ranksep="0.75", fontname="Arial", label="OrderFlow — C4 Context and Container Views", labelloc=t, fontsize=20];
+  node [shape=box, style="rounded,filled", fillcolor="#EAF2F8", color="#286090", fontname="Arial", fontsize=10, margin="0.16,0.10"];
+  edge [color="#536878", fontname="Arial", fontsize=9, arrowsize=0.8];
+
+  shopper [shape=oval, fillcolor="#FFF2CC", color="#B8860B", label="Shopper / Operator\nPlaces and tracks orders"];
+  payment [shape=box, fillcolor="#FCE4D6", color="#C65911", label="External Payment Provider\nAuthorizes payment"];
+
+  subgraph cluster_orderflow {
+    label="OrderFlow System — Modular Monolith";
+    color="#5B9BD5";
+    style="rounded";
+    fontsize=13;
+
+    subgraph cluster_presentation {
+      label="Presentation";
+      color="#A5A5A5";
+      style="rounded,dashed";
+      cli [label="CLI\nPython"];
+      api [label="HTTP API\nJSON / stdlib"];
+    }
+
+    app [label="Application Layer\nPlaceOrder · UpdateOrderStatus"];
+
+    subgraph cluster_contexts {
+      label="Domain Contexts";
+      color="#70AD47";
+      style="rounded,dashed";
+      catalog [label="Catalog Context\nProducts · current stock"];
+      ordering [label="Ordering Context\nOrder aggregate · lifecycle"];
+    }
+
+    db [shape=cylinder, fillcolor="#E2F0D9", color="#548235", label="SQLite Database\nproducts · orders · order_items"];
+    gateway [label="PaymentGateway Adapter\ntimeout · retry · circuit breaker"];
+
+    cli -> app [label="use cases"];
+    api -> app [label="HTTP / JSON"];
+    app -> catalog [label="reads product / stock"];
+    app -> ordering [label="creates and updates"];
+    catalog -> db [label="catalog reads"];
+    ordering -> db [label="atomic order + stock writes"];
+    app -> gateway [label="payment port"];
+  }
+
+  shopper -> cli [label="terminal"];
+  shopper -> api [label="HTTP client"];
+  gateway -> payment [label="authorization"];
+}
